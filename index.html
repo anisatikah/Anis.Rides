@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anis & Co. Rides Booking</title>
+    <style>
+        /* INI BAHAGIAN DESIGN (CSS) - TEMA BIRU & EMAS */
+        body {
+            font-family: sans-serif;
+            background-color: #051024; /* Biru Gelap */
+            color: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            background-color: #0a1930;
+            border: 2px solid #D4AF37; /* Emas */
+            border-radius: 15px;
+            padding: 25px;
+            width: 100%;
+            max-width: 400px;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.3);
+        }
+        h2 { text-align: center; color: #D4AF37; margin-top: 0; }
+        label { display: block; margin-top: 15px; color: #D4AF37; font-weight: bold; }
+        input, select {
+            width: 100%; padding: 10px; margin-top: 5px;
+            background-color: #112240; border: 1px solid #233554;
+            color: white; border-radius: 5px; box-sizing: border-box;
+        }
+        button {
+            width: 100%; padding: 15px; background-color: #D4AF37; color: #000;
+            border: none; border-radius: 5px; font-weight: bold; font-size: 16px;
+            margin-top: 20px; cursor: pointer;
+        }
+        button:disabled { background-color: #555; cursor: not-allowed; }
+        .alert { text-align: center; margin-top: 10px; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Anis & Co. Rides 🚗</h2>
+    <p style="text-align:center; font-size:0.9em; color:#ccc;">Sistem Tempahan Pintar</p>
+
+    <form id="bookingForm">
+        <label>Nama Anda</label>
+        <input type="text" id="name" required>
+
+        <label>Tarikh</label>
+        <input type="date" id="date" required>
+
+        <label>Masa (Pick-up)</label>
+        <input type="time" id="time" step="1800" required>
+
+        <label>Lokasi Pickup</label>
+        <input type="text" id="pickup" required>
+
+        <label>Destinasi</label>
+        <input type="text" id="destination" required>
+
+        <button type="submit" id="submitBtn">Check Slot & Book</button>
+        <div id="msg" class="alert"></div>
+    </form>
+</div>
+
+<script type="module">
+    // 1. Import library Firebase dari Internet
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    // -----------------------------------------------------------
+    // 2. PASTE CONFIG AWAK DI BAWAH INI (Ganti dalam kurungan)
+    // -----------------------------------------------------------
+    const firebaseConfig = {
+        apiKey: "AIzaSyBM18uoBO9R9i-71y1SjKdUTI9aDSO1epk",
+        authDomain: "anis-rides-app.firebaseapp.com",
+        projectId: "anis-rides-app",
+        storageBucket: "anis-rides-app.firebasestorage.app",
+        messagingSenderId: "1077460429378",
+  	appId: "1:1077460429378:web:fa907a8957eb6a979e9bdb",
+  measurementId: "G-LFPDJCYBMD"
+
+    };
+    // -----------------------------------------------------------
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // Dapatkan elemen HTML
+    const form = document.getElementById('bookingForm');
+    const msg = document.getElementById('msg');
+    const btn = document.getElementById('submitBtn');
+
+    // Block tarikh semalam (Tak boleh book backdated)
+    document.getElementById("date").min = new Date().toISOString().split("T")[0];
+
+    // Bila orang tekan butang Submit...
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault(); // Jangan refresh page lagi
+
+        const name = document.getElementById('name').value;
+        const date = document.getElementById('date').value;
+        const time = document.getElementById('time').value;
+        const pickup = document.getElementById('pickup').value;
+        const destination = document.getElementById('destination').value;
+
+        // Ubah butang jadi loading
+        msg.innerText = "Sedang semak kekosongan...";
+        msg.style.color = "yellow";
+        btn.disabled = true;
+        btn.innerText = "Processing...";
+
+        try {
+            // STEP A: Check Database dulu
+            // "Cari dalam folder 'bookings', ada tak orang yang tarikh sama DAN masa sama?"
+            const q = query(collection(db, "bookings"), 
+                where("date", "==", date), 
+                where("time", "==", time)
+            );
+            
+            const querySnapshot = await getDocs(q);
+
+            if (!querySnapshot.empty) {
+                // STEP B: Kalau jumpa data (maksudnya dah penuh)
+                msg.innerText = "❌ ALAMAK! Slot masa ini sudah diambil orang lain. Sila pilih masa lain.";
+                msg.style.color = "#ff4d4d"; // Merah
+                btn.disabled = false;
+                btn.innerText = "Cuba Slot Lain";
+            } else {
+                // STEP C: Kalau kosong (Available), Simpan Booking!
+                await addDoc(collection(db, "bookings"), {
+                    name: name,
+                    date: date,
+                    time: time,
+                    pickup: pickup,
+                    destination: destination,
+                    timestamp: new Date()
+                });
+
+                msg.innerText = "✅ Berjaya! Redirecting ke WhatsApp...";
+                msg.style.color = "#4dff88"; // Hijau
+
+                // STEP D: Hantar ke WhatsApp
+                setTimeout(() => {
+                    // GANTI NO TEL DI BAWAH NI
+                    let myPhone = "601131334601"; 
+                    
+                    let text = `*BOOKING BARU ANIS RIDES* 🚗%0A%0A👤 ${name}%0A📅 ${date}%0A⏰ ${time}%0A📍 ${pickup}%0A🏁 ${destination}`;
+                    window.location.href = `https://wa.me/${myPhone}?text=${text}`;
+                }, 1500);
+            }
+
+        } catch (error) {
+            console.error(error);
+            msg.innerText = "Error: " + error.message;
+            btn.disabled = false;
+        }
+    });
+</script>
+
+</body>
+</html>
