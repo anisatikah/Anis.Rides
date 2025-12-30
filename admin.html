@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - Anis Rides</title>
+    <style>
+        body { font-family: sans-serif; background-color: #f4f4f4; padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h2 { color: #333; border-bottom: 2px solid #D4AF37; padding-bottom: 10px; }
+        
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background-color: #051024; color: white; }
+        tr:hover { background-color: #f5f5f5; }
+
+        /* Warna Status */
+        .status-badge { padding: 5px 10px; border-radius: 5px; font-size: 0.8em; font-weight: bold; color: white; }
+        .pending { background-color: #f39c12; } /* Oren */
+        .ontheway { background-color: #3498db; } /* Biru */
+        .done { background-color: #27ae60; } /* Hijau */
+
+        select { padding: 5px; border-radius: 4px; }
+        button { padding: 5px 10px; background-color: #051024; color: white; border: none; cursor: pointer; border-radius: 4px; }
+        button:hover { background-color: #D4AF37; color: black; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🚗 Admin Dashboard - Anis Rides</h2>
+    <p>Uruskan tempahan pelajar di sini.</p>
+    
+    <table>
+        <thead>
+            <tr>
+                <th>Nama</th>
+                <th>Tarikh & Masa</th>
+                <th>Lokasi</th>
+                <th>Status Semasa</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="orderTable">
+            </tbody>
+    </table>
+</div>
+
+<script type="module">
+    // 1. IMPORT FIREBASE (Sama macam index.html)
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, getDocs, updateDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+   // Your web app's Firebase configuration
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyBM18uoBO9R9i-71y1SjKdUTI9aDSO1epk",
+  authDomain: "anis-rides-app.firebaseapp.com",
+  projectId: "anis-rides-app",
+  storageBucket: "anis-rides-app.firebasestorage.app",
+  messagingSenderId: "1077460429378",
+  appId: "1:1077460429378:web:fa907a8957eb6a979e9bdb",
+  measurementId: "G-LFPDJCYBMD"
+};
+
+    // Initialize
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // 3. Simple Password Protection
+    const password = prompt("Masukkan Admin Password:");
+    if (password !== "admin123") { // <--- TUKAR PASSWORD KAT SINI
+        alert("Salah password! Access Denied.");
+        document.body.innerHTML = "<h1>ACCESS DENIED</h1>";
+    } else {
+        loadOrders();
+    }
+
+    // 4. Function Tarik Data dari Database
+    async function loadOrders() {
+        const tableBody = document.getElementById("orderTable");
+        tableBody.innerHTML = "<tr><td colspan='5'>Loading data...</td></tr>";
+
+        // Susun ikut masa (Terbaru di atas)
+        const q = query(collection(db, "bookings"), orderBy("timestamp", "desc"));
+        const querySnapshot = await getDocs(q);
+
+        tableBody.innerHTML = ""; // Clear loading text
+
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const id = docSnap.id; // Kita perlukan ID ni untuk update nanti
+
+            // Tentukan warna badge status
+            let badgeColor = "pending";
+            if(data.status === "Driver is on the way") badgeColor = "ontheway";
+            if(data.status === "Successfully service fetching done") badgeColor = "done";
+
+            // Masukkan data ke dalam table
+            const row = `
+                <tr>
+                    <td><strong>${data.name}</strong><br><small>${data.pickup} ➡️ ${data.destination}</small></td>
+                    <td>${data.date}<br>${data.time}</td>
+                    <td>RM (Deposit?)</td>
+                    <td><span class="status-badge ${badgeColor}">${data.status}</span></td>
+                    <td>
+                        <select id="status-${id}">
+                            <option value="Pending Approval">Pending</option>
+                            <option value="Driver is on the way">Driver On The Way</option>
+                            <option value="Successfully service fetching done">Completed (Done)</option>
+                        </select>
+                        <button onclick="updateStatus('${id}')">Update</button>
+                    </td>
+                </tr>
+            `;
+            tableBody.innerHTML += row;
+        });
+    }
+
+    // 5. Function Update Status (Bila tekan button Update)
+    // Kita kena attach function ni ke window supaya HTML boleh baca
+    window.updateStatus = async function(docId) {
+        const newStatus = document.getElementById(`status-${docId}`).value;
+        
+        try {
+            const orderRef = doc(db, "bookings", docId);
+            await updateDoc(orderRef, {
+                status: newStatus
+            });
+            alert("Status berjaya diupdate kepada: " + newStatus);
+            location.reload(); // Refresh page untuk tengok changes
+        } catch (error) {
+            console.error("Error updating document: ", error);
+            alert("Error updating status.");
+        }
+    }
+</script>
+
+</body>
+</html>
